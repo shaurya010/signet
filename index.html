@@ -1,19 +1,12 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signet</title><link rel="stylesheet" href="/style.css"></head>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signet</title><link rel="stylesheet" href="./public/style.css"></head>
 <body><main>
 <h1>A deepfake can look like anyone. It can't prove your gov identity.</h1>
 <p class="lead">Signet proves the real person is behind this exact action using a Reclaim proof from the gov voter portal. No passkeys, no new app.</p>
-<div id="mode" class="msg"></div>
+<div class="msg info" style="display:block">This GitHub Pages site is a static preview. Identity verification and meeting management require the Signet server.</div>
 <div class="grid">
-  <div class="card"><h2>1 · Enrol a person</h2><p class="muted">Log in to the gov voter portal through Reclaim. Signet verifies the name in your active gov session.</p><a href="/enroll.html"><button>Enrol</button></a></div>
-  <div class="card"><h2>2 · Verified meetings</h2><p class="muted">Create a Zoom, Meet, Teams or Webex meeting. Invitees prove their gov name before the real meeting link opens.</p><a href="/meetings.html"><button>Create a meeting</button></a></div>
+  <div class="card"><h2>1 · Enrol a person</h2><p class="muted">Log in to the gov voter portal through Reclaim. Signet verifies the name in your active gov session.</p><button type="button" disabled>Signet server required</button></div>
+  <div class="card"><h2>2 · Verified meetings</h2><p class="muted">Create a Zoom, Meet, Teams or Webex meeting. Invitees prove their gov name before the real meeting link opens.</p><button type="button" disabled>Signet server required</button></div>
 </div>
-<div class="card"><h2>Enrolled people</h2><table id="users"><tr><th>Name</th><th>Gov name</th><th>Identity</th><th>Status</th></tr></table></div>
+<div class="card"><h2>Run the full app</h2><p class="muted">The full Signet app needs its Node.js server and Reclaim credentials.</p><a href="https://github.com/shaurya010/signet#run">View setup instructions</a></div>
 </main>
-<script src="/app.js"></script>
-<script>
-(async () => {
-  const cfg = await api('/api/config');
-  show('#mode', cfg.reclaim ? 'ok' : 'info', cfg.reclaim ? 'Reclaim gov name verification is ON.' : 'Reclaim keys are not set.');
-  for (const u of (await api('/api/users')).filter((u) => u.enrolled)) $('#users').insertAdjacentHTML('beforeend', `<tr><td>${esc(u.displayName)}</td><td>${roleLine(u)}</td><td>${idLine(u)}</td><td><span class="pill ok">enrolled</span></td></tr>`);
-})();
-</script></body></html>
+</body></html>
