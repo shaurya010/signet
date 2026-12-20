@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signet · Join meeting</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<div class="card">
+  <div class="muted small" id="who"></div>
+  <h1 id="title" style="margin-top:4px">Loading…</h1>
+  <div id="meta" class="muted"></div>
+  <div style="margin-top:14px" id="hostBox"></div>
+</div>
+<div class="card" id="gate">
+  <h2>Verify to join</h2>
+  <p class="muted small">This meeting only lets in verified people. Scan the Reclaim QR with your phone, log in to the gov voter portal, and the proof verifies your name for this invite.</p>
+  <button id="verify">Verify with gov on my phone</button>
+  <div id="liWrap" style="display:none;margin-top:12px"></div>
+  <div id="m" class="msg"></div>
+</div>
+<div class="card" id="ok" style="display:none">
+  <h2>Verified ✓</h2><div id="okText"></div>
+  <a id="go" target="_self"><button>Open meeting</button></a>
+</div>
+</main>
+<script src="/app.js"></script>
+<script>
+const token = new URLSearchParams(location.search).get('inv');
+let info;
+(async () => {
+  try { info = await api('/api/invites/' + encodeURIComponent(token)); }
+  catch (e) { $('#title').textContent = 'Invite not found'; $('#gate').style.display = 'none'; return; }
+  $('#who').textContent = `Invitation for ${info.inviteeName}`;
+  $('#title').textContent = info.title;
+  $('#meta').innerHTML = `<span class="pill info">${esc(info.platformName)}</span> ${info.mode === 'instant' ? 'Happening now' : new Date(info.startsAt).toLocaleString()} · ${info.durationMin} min`;
+  $('#hostBox').innerHTML = `<div class="badge ok"><div class="avatar">${initials(info.host.displayName)}</div><div><div class="small muted">Host</div><b>${esc(info.host.displayName)}</b><div class="muted small">${roleLine(info.host)}</div><div style="margin-top:4px">${idLine(info.host)}</div></div></div>`;
+  if (!info.window.open) { show('#m', 'info', info.window.reason); $('#verify').disabled = true; }
+})();
+async function verify() {
+  $('#verify').disabled = true;
+  try {
+    const r = await runProof(`/api/invites/${encodeURIComponent(token)}/proof`, {}, '#liWrap', '#m', 'phone');
+    $('#gate').style.display = 'none'; $('#ok').style.display = 'block';
+    $('#okText').innerHTML = `<p>You're verified as <b>${esc(r.user.displayName)}</b> (${roleLine(r.user)}). The host can see this.</p>` +
+      (r.demoLink ? `<p class="small"><span class="pill warn">DEMO LINK</span> This meeting used a demo ${esc(r.platformName)} link, so it won't open a real call: <span class="mono">${esc(r.url)}</span></p>` : '');
+    $('#go').href = r.url; $('#go button').textContent = `Open in ${r.platformName}`;
+    if (!r.demoLink) setTimeout(() => { location.href = r.url; }, 1500);
+  } catch (e) { show('#m', 'bad', e.message); }
+  $('#verify').disabled = Boolean(info && !info.window.open);
+}
+$('#verify').onclick = () => verify();
+</script></body></html>

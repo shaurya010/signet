@@ -1,0 +1,133 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signet · Verified meetings</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<h1>Verified meetings</h1>
+<p class="lead">Create the meeting here. Invitees get a Signet link instead of the real one. The real link opens only after they verify their gov name with Reclaim.</p>
+
+<div class="card"><h2>1 · Platform</h2>
+<div class="platforms" id="plats"></div>
+<h2 style="margin-top:20px">2 · When</h2>
+<div class="tabs"><button id="tInstant">Start now</button><button id="tSched" class="secondary">Schedule</button></div>
+<div id="schedBox" style="display:none" class="grid">
+  <div><label>Date and time</label><input id="startsAt" type="datetime-local"></div>
+  <div><label>Duration (minutes)</label><input id="duration" type="number" value="30"></div>
+</div>
+<label>Title</label><input id="title" value="Verified team meeting">
+<label>Host <span class="small muted">(must be verified with gov)</span></label><select id="host"></select>
+<p class="small muted">Everyone, host and invitees, verifies their name from an active gov voter portal session.</p>
+
+<h2 style="margin-top:20px">3 · Meeting link</h2>
+<p class="small muted">Create the meeting on the platform and paste its link. It stays hidden from invitees until they verify. No account handy? Use a demo link to try the flow.</p>
+<div class="row"><input id="url" placeholder="https://zoom.us/j/…"><a id="createOn" target="_blank"><button class="secondary" style="margin:0">Create on Zoom ↗</button></a></div>
+<label class="row" style="color:var(--text)"><input id="demo" type="checkbox" style="width:auto"> Use a demo link (not a real meeting)</label>
+
+<h2 style="margin-top:20px">4 · Invitees</h2>
+<p class="small muted">Pick someone already enrolled (only their gov name will work), or type a new person's name. New people enrol when they open the invite.</p>
+<div id="invList"></div>
+<div class="row"><select id="invPick"></select><input id="pickEmail" type="email" placeholder="their email (optional)"><button class="secondary" id="addPick" style="margin:0">Add</button></div>
+<div class="row" style="margin-top:8px"><input id="invName" placeholder="New person's full name"><input id="invEmail" type="email" placeholder="their email"><button class="secondary" id="addName" style="margin:0">Add</button></div>
+<label class="row" style="color:var(--text);margin-top:12px"><input id="sendEmails" type="checkbox" checked> Email each invitee their personal Signet link</label>
+<div id="emailMode" class="small muted"></div>
+
+<button id="create" style="margin-top:20px">Create meeting and invite links</button>
+<div id="m" class="msg"></div></div>
+
+<div class="card"><h2>Your meetings</h2><div id="list" class="muted">None yet.</div></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const CREATE = { zoom: 'https://zoom.us/start/videomeeting', meet: 'https://meet.new', teams: 'https://teams.microsoft.com/v2/?meetnow=true', webex: 'https://web.webex.com/meet' };
+const HINT = { zoom: 'https://zoom.us/j/…', meet: 'https://meet.google.com/abc-defg-hij', teams: 'https://teams.microsoft.com/l/meetup-join/…', webex: 'https://meet.webex.com/…' };
+let platform = 'zoom', mode = 'instant', invitees = [], users = [], platforms = [];
+function renderPlats() {
+  $('#plats').innerHTML = platforms.map((p) => `<div class="plat ${p.id === platform ? 'sel' : ''}" data-id="${p.id}">${p.name}</div>`).join('');
+  document.querySelectorAll('#plats .plat').forEach((el) => el.onclick = () => { platform = el.dataset.id; renderPlats(); });
+  const name = platforms.find((p) => p.id === platform)?.name;
+  $('#createOn').href = CREATE[platform]; $('#createOn button').textContent = `Create on ${name} ↗`; $('#url').placeholder = HINT[platform];
+}
+function setMode(m) {
+  mode = m; $('#schedBox').style.display = m === 'scheduled' ? 'grid' : 'none';
+  $('#tInstant').className = m === 'instant' ? '' : 'secondary'; $('#tSched').className = m === 'scheduled' ? '' : 'secondary';
+}
+$('#tInstant').onclick = () => setMode('instant'); $('#tSched').onclick = () => setMode('scheduled');
+function renderInv() {
+  $('#invList').innerHTML = invitees.map((x, i) => `<div class="row small" style="margin:4px 0"><span>${esc(x.label)}</span> <a href="#" data-i="${i}">remove</a></div>`).join('');
+  document.querySelectorAll('#invList a').forEach((a) => a.onclick = (e) => { e.preventDefault(); invitees.splice(a.dataset.i, 1); renderInv(); });
+}
+$('#addPick').onclick = () => { const u = users.find((x) => x.id === $('#invPick').value); const email = $('#pickEmail').value.trim();
+  if (u) { invitees.push({ userId: u.id, email, label: `${u.displayName}${email ? ' <' + email + '>' : ''} (enrolled · ${roleLine(u)})` }); $('#pickEmail').value = ''; renderInv(); } };
+$('#addName').onclick = () => { const n = $('#invName').value.trim(); const email = $('#invEmail').value.trim();
+  if (n) { invitees.push({ name: n, email, label: `${n}${email ? ' <' + email + '>' : ''} (new, will enrol on first open)` }); $('#invName').value = ''; $('#invEmail').value = ''; renderInv(); } };
+$('#demo').onchange = () => { $('#url').disabled = $('#demo').checked; };
+$('#create').onclick = async () => {
+  try {
+    const m = await api('/api/meetings', { platform, mode, title: $('#title').value, startsAt: $('#startsAt').value ? new Date($('#startsAt').value).toISOString() : null,
+      durationMin: $('#duration').value, url: $('#url').value, demo: $('#demo').checked, hostId: $('#host').value, invitees, sendEmails: $('#sendEmails').checked, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const mailed = m.invites.filter((i) => i.emailStatus);
+    const failed = mailed.filter((i) => i.emailStatus.mode === 'failed');
+    show('#m', failed.length ? 'bad' : 'ok', 'Meeting created. ' + (mailed.length ? (cfg.email === 'smtp' ? `Emailed ${mailed.length - failed.length} invitee(s).` : `${mailed.length} email(s) saved as previews (no SMTP set).`) : 'Send each invitee their own link below.') + (failed.length ? ` ${failed.length} failed: ${failed[0].emailStatus.error}` : ''));
+    invitees = []; renderInv(); $('#url').value = ''; loadList();
+  } catch (e) { show('#m', 'bad', e.message); }
+};
+let cfg = {};
+function alertRow(el, text) { const d = document.createElement('div'); d.style.color = 'var(--bad)'; d.textContent = text; el.parentElement.appendChild(d); }
+function emailCell(i) {
+  const prev = `<a href="/api/invites/${i.token}/email-preview" target="_blank">preview</a>`;
+  if (!i.email) return `<div class="row"><input class="mailInput" data-t="${i.token}" type="email" placeholder="email" style="padding:4px 6px;font-size:12px"><button class="secondary copy sendMail" data-t="${i.token}">send</button></div>`;
+  const st = i.emailStatus;
+  const badge = !st ? '<span class="pill info">not sent</span>' : st.mode === 'sent' ? `<span class="pill ok">sent ${new Date(st.at).toLocaleTimeString()}</span>`
+    : st.mode === 'preview' ? '<span class="pill warn">preview only</span>' : `<span class="pill bad" title="${esc(st.error)}">failed</span>`;
+  return `${esc(i.email)}<br>${badge} <button class="secondary copy sendMail" data-t="${i.token}">${st ? 'resend' : 'send'}</button> ${prev}`;
+}
+async function loadList() {
+  if (document.activeElement?.classList.contains('mailInput')) return; // don't wipe what the host is typing
+  const ms = await api('/api/meetings');
+  if (!ms.length) { $('#list').textContent = 'None yet.'; return; }
+  $('#list').innerHTML = ms.map((m) => `<div style="border-top:1px solid var(--line);padding:12px 0">
+    <div class="row" style="justify-content:space-between">
+      <div><b>${esc(m.title)}</b> <span class="pill info">${m.platformName}</span> ${m.demoLink ? '<span class="pill warn">demo link</span>' : ''}</div>
+      <button type="button" class="danger deleteMeeting" data-id="${esc(m.id)}" data-title="${esc(m.title)}" style="margin:0">Delete</button>
+    </div>
+    <div class="small muted">${m.mode === 'instant' ? 'Started' : 'Scheduled'} ${new Date(m.startsAt).toLocaleString()} · ${m.durationMin} min · host ${esc(m.host?.displayName)} ${idLine(m.host)} · real link (host only): <span class="mono">${esc(m.url)}</span></div>
+    <table style="margin-top:6px"><tr><th>Invitee</th><th>Signet link</th><th>Email</th><th>Status</th></tr>
+    ${m.invites.map((i) => `<tr><td>${esc(i.name)}</td>
+      <td><button class="secondary copy" data-link="${i.joinUrl}">copy link</button> ${m.mode === 'scheduled' ? `<a class="small" href="/api/invites/${i.token}/ics">calendar invite</a>` : ''} <a class="small" href="${i.joinUrl}" target="_blank">open</a></td>
+      <td class="small">${emailCell(i)}</td>
+      <td>${i.status === 'verified' ? `<span class="pill ok">joined</span> <span class="small">${esc(i.verifiedUser?.displayName)} · ${roleLine(i.verifiedUser)} · ${new Date(i.verifiedAt).toLocaleTimeString()}</span><div style="margin-top:4px">${idLine(i.verifiedUser)}</div>`
+        : '<span class="pill warn">not verified</span>'}
+        ${i.attempts.filter((a) => !a.ok).length ? `<div class="small" style="color:var(--bad)">${i.attempts.filter((a) => !a.ok).length} blocked attempt(s): ${esc(i.attempts.filter((a) => !a.ok).slice(-1)[0].reason)}</div>` : ''}</td></tr>`).join('')}
+    </table></div>`).join('');
+  document.querySelectorAll('.sendMail').forEach((btn) => btn.onclick = async () => {
+    const inp = document.querySelector(`.mailInput[data-t="${btn.dataset.t}"]`);
+    try { btn.disabled = true; await api(`/api/invites/${btn.dataset.t}/email`, inp ? { email: inp.value } : {}); loadList(); }
+    catch (e) { btn.disabled = false; alertRow(btn, e.message); }
+  });
+  document.querySelectorAll('.copy[data-link]').forEach((b) => b.onclick = async () => { await navigator.clipboard.writeText(b.dataset.link).catch(() => {}); b.textContent = 'copied'; });
+  document.querySelectorAll('.deleteMeeting').forEach((btn) => btn.onclick = async () => {
+    if (!confirm(`Delete "${btn.dataset.title}"? This permanently removes the meeting and disables all its invite links.`)) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/meetings/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      await loadList();
+    } catch (e) {
+      btn.disabled = false;
+      alertRow(btn, e.message);
+    }
+  });
+}
+(async () => {
+  // Platform list is built into the page so it never comes up blank.
+  cfg = await api('/api/config').catch(() => ({}));
+  $('#emailMode').innerHTML = cfg.email === 'smtp' ? 'Emails are sent for real through your SMTP account.' : '<span class="pill warn">PREVIEW MODE</span> No SMTP set in .env, so emails are saved as previews instead of sent. See the README to connect Gmail.';
+  platforms = [{ id: 'zoom', name: 'Zoom' }, { id: 'meet', name: 'Google Meet' }, { id: 'teams', name: 'Microsoft Teams' }, { id: 'webex', name: 'Webex' }];
+  renderPlats(); setMode('instant');
+  // If the server is still the old version (started before this update), say so instead of failing quietly.
+  try { await api('/api/platforms'); } catch { show('#m', 'bad', 'The Signet server is an older version. Stop it (Ctrl+C) and run npm start again, then reload this page.'); }
+  users = (await api('/api/users')).filter((u) => u.enrolled);
+  const opts = users.map((u) => `<option value="${u.id}">${esc(u.displayName)} · ${roleLine(u)}</option>`).join('');
+  const hostOpts = users.filter((u) => u.identity).map((u) => `<option value="${u.id}">${esc(u.displayName)} · gov verified</option>`).join('');
+  $('#host').innerHTML = hostOpts || '<option value="">No one has verified with gov yet: enrol first</option>'; $('#invPick').innerHTML = opts;
+  loadList(); setInterval(loadList, 4000);
+})();
+</script></body></html>

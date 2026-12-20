@@ -1,0 +1,19 @@
+{
+  "name": "signet",
+  "version": "1.0.0",
+  "description": "Signet: verify a person's gov name and protect verified meeting joins",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@reclaimprotocol/client": "^0.2.17",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "nodemailer": "^10.6.6",
+    "qrcode": "^1.5.4"
+  },
+  "private": true
+}

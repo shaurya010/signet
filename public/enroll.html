@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signet · Enrol</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<h1>Enrol with Signet</h1>
+<p class="lead">Log in to the gov voter portal through Reclaim. The proof verifies the name shown in your active gov session.</p>
+
+<div class="card" id="step"><h2>Verify with gov (Reclaim)</h2>
+<p class="muted small">Enter the name shown on your gov voter profile. Signet keeps only a salted fingerprint of that name.</p>
+<div id="liReal"><label>Full name as on gov profile</label><input id="name" placeholder="Shaurya Pratap Singh">
+<button id="liStart">Verify with gov on my phone</button><div id="liWrap" style="display:none;margin-top:12px"></div></div>
+<div id="liOff" class="msg bad" style="display:none">Reclaim keys aren't set in .env.</div>
+<div id="m" class="msg"></div></div>
+
+<div class="card" id="done" style="display:none"><h2>Enrolled</h2><div id="summary"></div>
+<div id="nextBox" style="display:none"><a id="nextLink"><button>Continue to the meeting</button></a></div>
+<p class="muted small">Next: <a href="/meetings.html">host a verified meeting</a>.</p></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+(async () => {
+  const cfg = await api('/api/config');
+  $('#liReal').style.display = cfg.reclaim ? 'block' : 'none'; $('#liOff').style.display = cfg.reclaim ? 'none' : 'block';
+  if (qs.get('name')) $('#name').value = qs.get('name');
+  if (qs.get('u')) {
+    const u = await api('/api/users/' + qs.get('u')).catch(() => null);
+    if (u?.enrolled) finish(u, true);
+  }
+})();
+async function enrol() {
+  $('#liStart').disabled = true;
+  try {
+    const nx = qs.get('next') || '';
+    const invite = new URLSearchParams(nx.split('?')[1] || '').get('inv');
+    const r = await runProof('/api/enroll/start', { displayName: $('#name').value, invite }, '#liWrap', '#m', 'phone');
+    show('#m', 'ok', r.existed ? `Welcome back, ${r.user.displayName}. This gov name was already enrolled.` : 'Verified with gov.');
+    history.replaceState(null, '', '/enroll.html?u=' + r.user.id + (nx ? '&next=' + encodeURIComponent(nx) : ''));
+    finish(r.user);
+  } catch (e) { show('#m', 'bad', e.message); }
+  $('#liStart').disabled = false;
+}
+$('#liStart').onclick = () => enrol();
+function finish(u, already) {
+  if (already) show('#m', 'ok', `${u.displayName} is already enrolled.`);
+  $('#done').style.display = 'block';
+  $('#summary').innerHTML = `<div class="badge ok"><div class="avatar">${initials(u.displayName)}</div><div><div><b>${esc(u.displayName)}</b></div><div class="muted small">${roleLine(u)}</div><div style="margin-top:4px">${idLine(u)}</div></div></div>`;
+  const next = qs.get('next');
+  if (next && next.startsWith('/') && !next.startsWith('//')) { $('#nextLink').href = next; $('#nextBox').style.display = 'block'; }
+}
+</script></body></html>
